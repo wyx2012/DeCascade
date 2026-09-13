@@ -1,0 +1,21 @@
+{
+  "method": "equal_weight_mean",
+  "prediction_key": "single",
+  "number_of_models": 7,
+  "inputs": [
+    "results/ensemble_seed41.fold1.npz",
+    "results/ensemble_seed42.fold1.npz",
+    "results/ensemble_seed43.fold1.npz",
+    "results/ensemble_seed44.fold1.npz",
+    "results/ensemble_seed45.fold1.npz",
+    "results/ensemble_seed46.fold1.npz",
+    "results/ensemble_seed47.fold1.npz"
+  ],
+  "samples": 3615,
+  "metrics": {
+    "rmse": 3.693261993743282,
+    "pcc": 0.8157458976758617,
+    "mae": 2.6048886806667464,
+    "r2": 0.6556451495583626
+  }
+}
