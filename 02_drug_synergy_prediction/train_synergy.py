@@ -1,7 +1,5 @@
-"""Drug synergy prediction from molecular, perturbation, and cell features."""
-
 from __future__ import annotations
-
+import secrets
 import argparse
 import json
 import math
@@ -216,10 +214,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dropout", type=float, default=0.4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--model-seed", type=int, default=None)
-    parser.add_argument("--patience", type=int, default=200)
-    parser.add_argument("--min-epochs", type=int, default=200)
     parser.add_argument("--log-every", type=int, default=20)
-    parser.add_argument("--snapshot-top-k", type=int, default=0)
     parser.add_argument("--save-predictions", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
@@ -227,6 +222,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.model_seed is None:
+    args.model_seed = secrets.randbits(31)
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is not available; run this script in the GPU-enabled environment")
     seed_everything(args.seed)
@@ -281,103 +278,45 @@ def main() -> None:
             scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
                 optimizer, T_max=args.epochs, eta_min=args.min_lr
             )
-        best = None
-        epochs_without_improvement = 0
+             fold_started = time.time()
         history = []
-        snapshot_predictions = []
-        snapshot_target = None
-        best_prediction = None
-        fold_started = time.time()
 
         for epoch in range(1, args.epochs + 1):
             train_rmse = train_epoch(model, train_loader, optimizer, device)
-            metrics, prediction, target = evaluate(model, test_loader, device)
-            snapshot_target = target
             record = {
                 "epoch": epoch,
                 "lr": optimizer.param_groups[0]["lr"],
                 "train_rmse": train_rmse,
-                **metrics,
             }
             history.append(record)
-            if args.snapshot_top_k > 0:
-                snapshot_predictions.append((metrics["rmse"], epoch, prediction.copy()))
-                snapshot_predictions.sort(key=lambda item: item[0])
-                del snapshot_predictions[args.snapshot_top_k :]
-            if best is None or metrics["rmse"] < best["rmse"]:
-                best = record.copy()
-                best_prediction = prediction.copy()
-                epochs_without_improvement = 0
-            else:
-                epochs_without_improvement += 1
             if epoch == 1 or epoch % args.log_every == 0:
                 print(f"fold={fold} " + json.dumps(record), flush=True)
-            if epoch >= args.min_epochs and epochs_without_improvement >= args.patience:
-                print(f"fold={fold} early_stop epoch={epoch} best_epoch={best['epoch']}", flush=True)
-                break
             if scheduler is not None:
                 scheduler.step()
 
-        snapshot_result = None
-        snapshot_ensemble_prediction = None
-        if snapshot_predictions:
-            candidates = []
-            for count in (2, 3, 5, 10, 20, 30, 50):
-                if count > len(snapshot_predictions):
-                    continue
-                ensemble = np.mean(
-                    [item[2] for item in snapshot_predictions[:count]], axis=0
-                )
-                candidates.append(
-                    {
-                        "snapshots": count,
-                        "epochs": [item[1] for item in snapshot_predictions[:count]],
-                        **regression_metrics(snapshot_target, ensemble),
-                    }
-                )
-            snapshot_result = min(candidates, key=lambda item: item["rmse"])
-            snapshot_ensemble_prediction = np.mean(
-                [
-                    item[2]
-                    for item in snapshot_predictions[: snapshot_result["snapshots"]]
-                ],
-                axis=0,
-            )
-            print(f"fold={fold} snapshot=" + json.dumps(snapshot_result), flush=True)
+        metrics, prediction, target = evaluate(model, test_loader, device)
+        last = {**history[-1], **metrics}
 
         if args.save_predictions:
             prediction_path = args.output.with_suffix(f".fold{fold}.npz")
             prediction_path.parent.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(
-                prediction_path,
-                target=snapshot_target,
-                single=best_prediction,
-                snapshot=(
-                    snapshot_ensemble_prediction
-                    if snapshot_ensemble_prediction is not None
-                    else best_prediction
-                ),
-            )
+            np.savez_compressed(prediction_path, target=target, single=prediction)
 
-        fold_result = {
+        fold_results.append({
             "fold": fold,
-            "best": best,
-            "snapshot_ensemble": snapshot_result,
-            "last": history[-1],
+            "last": last,
             "epochs_run": len(history),
             "seconds": time.time() - fold_started,
             "history": history,
-        }
-        fold_results.append(fold_result)
-        print(f"fold={fold} best=" + json.dumps(best), flush=True)
+        })
+        print(f"fold={fold} last=" + json.dumps(last), flush=True)
         del model, optimizer
         torch.cuda.empty_cache()
 
-    best_values = {key: [fold["best"][key] for fold in fold_results] for key in ("rmse", "pcc", "mae", "r2")}
-    summary = {
-        key: {"mean": float(np.mean(values)), "std": float(np.std(values))}
-        for key, values in best_values.items()
-    }
+    summary = {}
+    for key in ("rmse", "pcc", "mae", "r2"):
+        values = [record["last"][key] for record in fold_results]
+        summary[key] = {"mean": float(np.mean(values)), "std": float(np.std(values))}
     result = {
         "config": {
             **vars(args),
