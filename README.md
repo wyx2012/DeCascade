@@ -1,18 +1,8 @@
-# A Perturbation-Correction Framework for Drug Mechanism Elucidation and Target Discovery
+# PerturbKern: A PerturbKern correction framework for drug mechanism elucidation and target discovery
 
 ## Overview
 
-Drug perturbation profiles provide a useful basis for drug mechanism analysis
-and response prediction, but measured profiles may contain indirect regulatory
-effects, network-propagated signals, and other sources of bias. DeCascade is a
-network-aware framework that corrects drug-gene perturbation profiles using
-prior gene interaction information and uses the corrected representations in
-downstream predictive analyses.
-
-This repository provides the two core computational stages used in the study.
-The first stage performs heat-kernel correction of the original drug-gene
-profiles. The second stage combines the corrected profiles with molecular and
-cell-line features to predict cell-line-specific drug combination synergy.
+Drug perturbation profiling is central to drug discovery and development. However, existing approaches often treat observed perturbation profiles as direct readouts of drug action, without adequately accounting for indirect effects and confounding signals. Here, we present PerturbKern, a network-informed framework that integrates weighted gene–gene interactions with heat kernel diffusion to refine drug perturbation representations. By redistributing observed perturbation scores across connected genes, PerturbKern incorporates prior biological network information into drug representations. The refined profiles show greater agreement with curated biological associations and exhibit changes in clustering structure and functional enrichment patterns, while retaining a substantial proportion of the originally top-ranked genes. These profiles also improve predictive performance across multiple drug-related tasks, including drug synergy, property and pathway prediction. Models incorporating the refined representations achieve competitive performance in drug–target interaction and binding affinity prediction. Independent activity-based protein profiling (ABPP) experiments in 4T1 cells and tumor tissues show that, across more than 50,000 protein sequences, all high-confidence cisplatin-associated proteins rank within the top 25% of model predictions, with positive correlations between predictions and experimental measurements (Pearson’s r = 0.489 and 0.569, respectively). Together, these findings demonstrate the improved predictive utility and biological interpretability of network-refined drug representations and highlight their potential for mechanistic hypothesis generation and candidate target prioritization, providing a methodological basis for the development of more interpretable and reliable computational models in drug discovery.
 
 ## Repository contents
 
